@@ -4,33 +4,37 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cadastrador Shopee - Leitor de Livros</title>
-  <!-- Biblioteca de leitura de código de barras pela câmera -->
-  <script src="https://unpkg.com/html5-qrcode"></script>
+  <!-- Biblioteca HTML5-QRCode -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; padding: 16px; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; }
     .container { max-width: 480px; margin: 0 auto; }
     header { text-align: center; margin-bottom: 16px; }
-    h1 { font-size: 20px; font-weight: 700; color: #0f172a; margin-bottom: 4px; }
-    p.subtitle { font-size: 13px; color: #64748b; }
-    #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; margin-bottom: 12px; border: 2px solid #e2e8f0; }
+    h1 { font-size: 20px; font-weight: 700; color: #38bdf8; margin-bottom: 4px; }
+    p.subtitle { font-size: 13px; color: #94a3b8; }
+    #reader { width: 100%; min-height: 250px; border-radius: 12px; overflow: hidden; background: #020617; margin-bottom: 12px; border: 2px solid #334155; }
     .btn { display: block; width: 100%; padding: 12px 16px; font-size: 15px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; margin-bottom: 8px; text-align: center; text-decoration: none; }
-    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-primary:active { background: #0369a1; }
     .btn-success { background: #16a34a; color: #fff; }
-    .status { text-align: center; font-size: 13px; font-weight: 500; color: #475569; padding: 8px; background: #e2e8f0; border-radius: 6px; margin-bottom: 12px; }
-    .section-title { font-size: 15px; font-weight: 700; color: #334155; margin: 16px 0 8px 0; display: flex; justify-content: space-between; align-items: center; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
-    .card { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-    .card-title { font-size: 14px; font-weight: 600; color: #0f172a; margin-bottom: 4px; }
-    .card-meta { font-size: 12px; color: #64748b; margin-bottom: 2px; }
-    .card-isbn { font-family: monospace; font-size: 11px; color: #94a3b8; }
+    .status { text-align: center; font-size: 13px; font-weight: 500; color: #cbd5e1; padding: 10px; background: #1e293b; border-radius: 6px; margin-bottom: 12px; border: 1px solid #334155; }
+    .manual-box { display: flex; gap: 8px; margin-bottom: 12px; }
+    .manual-input { flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 14px; }
+    .manual-btn { padding: 10px 16px; background: #475569; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .section-title { font-size: 15px; font-weight: 700; color: #94a3b8; margin: 16px 0 8px 0; display: flex; justify-content: space-between; align-items: center; }
+    .badge { background: #0369a1; color: #e0f2fe; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    .card { background: #1e293b; border-radius: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid #334155; }
+    .card-title { font-size: 14px; font-weight: 600; color: #38bdf8; margin-bottom: 4px; }
+    .card-meta { font-size: 12px; color: #cbd5e1; margin-bottom: 2px; }
+    .card-isbn { font-family: monospace; font-size: 11px; color: #64748b; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <h1>📚 Cadastrador Shopee</h1>
-      <p class="subtitle">Bipe o código de barras para preencher os dados</p>
+      <p class="subtitle">Compatível com Firefox & Chrome</p>
     </header>
 
     <div id="statusMsg" class="status">Pronto para iniciar a leitura.</div>
@@ -38,6 +42,11 @@
 
     <button class="btn btn-primary" id="btnScan" onclick="iniciarLeitor()">📷 Iniciar Câmera / Escanear</button>
     <button class="btn btn-success" onclick="exportarCSV()">📥 Baixar CSV para Shopee</button>
+
+    <div class="manual-box">
+      <input type="text" id="inputManual" class="manual-input" placeholder="Digitar ISBN manualmente...">
+      <button class="manual-btn" onclick="adicionarManual()">Adicionar</button>
+    </div>
 
     <div class="section-title">
       <span>Livros Escaneados</span>
@@ -49,28 +58,67 @@
   <script>
     let livros = [];
     let html5QrCode = null;
+    let isProcessing = false;
 
-    function iniciarLeitor() {
-      if (!html5QrCode) {
-        html5QrCode = new Html5Qrcode("reader");
+    async function iniciarLeitor() {
+      const statusEl = document.getElementById("statusMsg");
+      statusEl.innerText = "Iniciando câmera no Firefox...";
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode("reader");
+        }
+
+        if (html5QrCode.isScanning) {
+          await html5QrCode.stop();
+        }
+
+        const qrConfig = {
+          fps: 15,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            return {
+              width: Math.floor(minEdge * 0.85),
+              height: Math.floor(minEdge * 0.5)
+            };
+          },
+          aspectRatio: 1.0,
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.CODE_128
+          ]
+        };
+
+        await html5QrCode.start(
+          { facingMode: { exact: "environment" } },
+          qrConfig,
+          onScanSuccess,
+          () => {}
+        ).catch(async () => {
+          await html5QrCode.start(
+            { facingMode: "environment" },
+            qrConfig,
+            onScanSuccess,
+            () => {}
+          );
+        });
+
+        statusEl.innerText = "Câmera ativa! Aponte para o código de barras...";
+      } catch (err) {
+        console.error(err);
+        statusEl.innerText = "Atenção: Conceda permissão de Câmera nas permissões do Firefox.";
       }
-      
-      const config = { fps: 10, qrbox: { width: 260, height: 150 } };
-      document.getElementById("statusMsg").innerText = "Aponte para o código de barras do livro...";
-      
-      html5QrCode.start(
-        { facingMode: "environment" }, 
-        config, 
-        onScanSuccess
-      ).catch(err => {
-        document.getElementById("statusMsg").innerText = "Erro na câmera: Permita o acesso nas configurações do navegador.";
-      });
     }
 
     async function buscarDadosISBN(isbn) {
-      // 1. Tenta BrasilAPI (Excelente para livros publicados no Brasil / CBL)
+      // 1. Tenta BrasilAPI (CBL Nacional)
       try {
-        const rBr = await fetch(`https://brasilapi.com.br/api/isbn/v1/${isbn}`);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const rBr = await fetch(`https://brasilapi.com.br/api/isbn/v1/${isbn}`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
         if (rBr.ok) {
           const dBr = await rBr.json();
           if (dBr.title) {
@@ -84,42 +132,60 @@
             };
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn("BrasilAPI indisponível:", e);
+      }
 
       // 2. Tenta Google Books API
       try {
-        const rGb = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-        const dGb = await rGb.json();
-        if (dGb.items && dGb.items.length > 0) {
-          const info = dGb.items[0].volumeInfo;
-          return {
-            isbn: isbn,
-            titulo: info.title || "Título não encontrado",
-            autor: info.authors ? info.authors.join(", ") : "Autor desconhecido",
-            editora: info.publisher || "Não informada",
-            ano: info.publishedDate ? info.publishedDate.substring(0, 4) : "",
-            sinopse: (info.description || "Sem descrição disponível").replace(/[\r\n]+/g, " ")
-          };
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const rGb = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (rGb.ok) {
+          const dGb = await rGb.json();
+          if (dGb.items && dGb.items.length > 0) {
+            const info = dGb.items[0].volumeInfo;
+            return {
+              isbn: isbn,
+              titulo: info.title || "Título não encontrado",
+              autor: info.authors ? info.authors.join(", ") : "Autor desconhecido",
+              editora: info.publisher || "Não informada",
+              ano: info.publishedDate ? info.publishedDate.substring(0, 4) : "",
+              sinopse: (info.description || "Sem descrição disponível").replace(/[\r\n]+/g, " ")
+            };
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Google Books indisponível:", e);
+      }
 
       // 3. Tenta Open Library
       try {
-        const rOl = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-        const dOl = await rOl.json();
-        const bookKey = `ISBN:${isbn}`;
-        if (dOl[bookKey]) {
-          const info = dOl[bookKey];
-          return {
-            isbn: isbn,
-            titulo: info.title || "Título não encontrado",
-            autor: info.authors ? info.authors.map(a => a.name).join(", ") : "Autor desconhecido",
-            editora: info.publishers ? info.publishers.map(p => p.name).join(", ") : "Não informada",
-            ano: info.publish_date ? info.publish_date.substring(0, 4) : "",
-            sinopse: "Sem descrição disponível"
-          };
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const rOl = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (rOl.ok) {
+          const dOl = await rOl.json();
+          const bookKey = `ISBN:${isbn}`;
+          if (dOl[bookKey]) {
+            const info = dOl[bookKey];
+            return {
+              isbn: isbn,
+              titulo: info.title || "Título não encontrado",
+              autor: info.authors ? info.authors.map(a => a.name).join(", ") : "Autor desconhecido",
+              editora: info.publishers ? info.publishers.map(p => p.name).join(", ") : "Não informada",
+              ano: info.publish_date ? info.publish_date.substring(0, 4) : "",
+              sinopse: "Sem descrição disponível"
+            };
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn("OpenLibrary indisponível:", e);
+      }
 
       return {
         isbn: isbn,
@@ -131,33 +197,48 @@
       };
     }
 
-    async function onScanSuccess(decodedText) {
-      html5QrCode.pause();
-      document.getElementById("statusMsg").innerText = "Buscando dados: " + decodedText + "...";
+    async function processarISBN(isbnLimpo) {
+      if (isProcessing) return;
+      isProcessing = true;
 
-      const isbnLimpo = decodedText.replace(/[-\s]/g, "");
-      
+      const statusEl = document.getElementById("statusMsg");
+      statusEl.innerText = "Buscando dados do ISBN: " + isbnLimpo + "...";
+
       if (livros.some(l => l.isbn === isbnLimpo)) {
         alert("Este livro já foi escaneado!");
-        html5QrCode.resume();
-        document.getElementById("statusMsg").innerText = "Aponte para o próximo livro...";
+        isProcessing = false;
+        statusEl.innerText = "Aponte para o próximo livro...";
         return;
       }
 
       const livro = await buscarDadosISBN(isbnLimpo);
       livros.unshift(livro);
       atualizarInterface();
-      
+
       if (livro.titulo !== "Título não encontrado") {
-        document.getElementById("statusMsg").innerText = "✅ Livro adicionado com sucesso!";
+        statusEl.innerText = "✅ " + livro.titulo.substring(0, 30) + "... adicionado!";
       } else {
-        document.getElementById("statusMsg").innerText = "⚠️ ISBN lido, mas não encontrado nas bases.";
+        statusEl.innerText = "⚠️ ISBN lido (" + isbnLimpo + "), mas não constava no catálogo.";
       }
 
       setTimeout(() => {
-        html5QrCode.resume();
-        document.getElementById("statusMsg").innerText = "Aponte para o próximo livro...";
-      }, 1500);
+        isProcessing = false;
+        statusEl.innerText = "Aponte para o próximo livro...";
+      }, 1800);
+    }
+
+    async function onScanSuccess(decodedText) {
+      if (isProcessing) return;
+      const isbnLimpo = decodedText.replace(/[-\s]/g, "");
+      await processarISBN(isbnLimpo);
+    }
+
+    async function adicionarManual() {
+      const input = document.getElementById("inputManual");
+      const isbnLimpo = input.value.replace(/[-\s]/g, "");
+      if (!isbnLimpo) return;
+      input.value = "";
+      await processarISBN(isbnLimpo);
     }
 
     function atualizarInterface() {
