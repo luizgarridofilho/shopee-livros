@@ -24,10 +24,24 @@
     .manual-btn { padding: 10px 16px; background: #475569; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
     .section-title { font-size: 15px; font-weight: 700; color: #94a3b8; margin: 16px 0 8px 0; display: flex; justify-content: space-between; align-items: center; }
     .badge { background: #0369a1; color: #e0f2fe; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
-    .card { background: #1e293b; border-radius: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid #334155; }
-    .card-title { font-size: 14px; font-weight: 600; color: #38bdf8; margin-bottom: 4px; }
+    .card { background: #1e293b; border-radius: 8px; padding: 12px; margin-bottom: 10px; border: 1px solid #334155; position: relative; }
+    .card-title { font-size: 14px; font-weight: 600; color: #38bdf8; margin-bottom: 4px; padding-right: 60px; }
     .card-meta { font-size: 12px; color: #cbd5e1; margin-bottom: 2px; }
-    .card-isbn { font-family: monospace; font-size: 11px; color: #64748b; }
+    .card-isbn { font-family: monospace; font-size: 11px; color: #64748b; margin-bottom: 6px; }
+    .card-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; border-top: 1px solid #334155; padding-top: 8px; }
+    .action-btn { padding: 6px 12px; font-size: 12px; font-weight: 600; border-radius: 4px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .btn-edit { background: #3b82f6; color: #fff; }
+    .btn-delete { background: #ef4444; color: #fff; }
+    
+    /* Modal de Edição */
+    .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 16px; }
+    .modal-content { background: #1e293b; border-radius: 12px; border: 1px solid #475569; width: 100%; max-width: 440px; padding: 20px; max-height: 90vh; overflow-y: auto; }
+    .modal-title { font-size: 16px; font-weight: 700; color: #38bdf8; margin-bottom: 12px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; font-weight: 600; }
+    .form-control { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 13px; }
+    textarea.form-control { min-height: 60px; resize: vertical; }
+    .modal-btns { display: flex; gap: 8px; margin-top: 16px; }
   </style>
 </head>
 <body>
@@ -55,6 +69,44 @@
     <div id="listaLivros"></div>
   </div>
 
+  <!-- Modal de Edição -->
+  <div id="editModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-title">✏️ Editar Informações do Livro</div>
+      <input type="hidden" id="editIndex">
+      
+      <div class="form-group">
+        <label>ISBN</label>
+        <input type="text" id="editIsbn" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Título do Livro</label>
+        <input type="text" id="editTitulo" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Autor(es)</label>
+        <input type="text" id="editAutor" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Editora</label>
+        <input type="text" id="editEditora" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Ano de Publicação</label>
+        <input type="text" id="editAno" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Sinopse / Descrição</label>
+        <textarea id="editSinopse" class="form-control"></textarea>
+      </div>
+
+      <div class="modal-btns">
+        <button class="btn btn-primary" style="margin-bottom:0;" onclick="salvarEdicao()">💾 Salvar</button>
+        <button class="btn" style="margin-bottom:0; background:#475569; color:#fff;" onclick="fecharModal()">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let livros = [];
     let html5QrCode = null;
@@ -62,7 +114,7 @@
 
     async function iniciarLeitor() {
       const statusEl = document.getElementById("statusMsg");
-      statusEl.innerText = "Iniciando câmera no Firefox...";
+      statusEl.innerText = "Iniciando câmera...";
 
       try {
         if (!html5QrCode) {
@@ -107,12 +159,12 @@
         statusEl.innerText = "Câmera ativa! Aponte para o código de barras...";
       } catch (err) {
         console.error(err);
-        statusEl.innerText = "Atenção: Conceda permissão de Câmera nas permissões do Firefox.";
+        statusEl.innerText = "Atenção: Permita o acesso à Câmera no navegador.";
       }
     }
 
     async function buscarDadosISBN(isbn) {
-      // 1. Tenta BrasilAPI (CBL Nacional)
+      // 1. Tenta BrasilAPI
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 4000);
@@ -132,9 +184,7 @@
             };
           }
         }
-      } catch (e) {
-        console.warn("BrasilAPI indisponível:", e);
-      }
+      } catch (e) {}
 
       // 2. Tenta Google Books API
       try {
@@ -157,9 +207,7 @@
             };
           }
         }
-      } catch (e) {
-        console.warn("Google Books indisponível:", e);
-      }
+      } catch (e) {}
 
       // 3. Tenta Open Library
       try {
@@ -183,9 +231,7 @@
             };
           }
         }
-      } catch (e) {
-        console.warn("OpenLibrary indisponível:", e);
-      }
+      } catch (e) {}
 
       return {
         isbn: isbn,
@@ -241,18 +287,77 @@
       await processarISBN(isbnLimpo);
     }
 
+    function removerLivro(index) {
+      const livro = livros[index];
+      if (confirm(`Deseja remover "${livro.titulo}"?`)) {
+        livros.splice(index, 1);
+        atualizarInterface();
+        document.getElementById("statusMsg").innerText = "Item removido da lista.";
+      }
+    }
+
+    function abrirEdicao(index) {
+      const l = livros[index];
+      document.getElementById("editIndex").value = index;
+      document.getElementById("editIsbn").value = l.isbn;
+      document.getElementById("editTitulo").value = l.titulo;
+      document.getElementById("editAutor").value = l.autor;
+      document.getElementById("editEditora").value = l.editora;
+      document.getElementById("editAno").value = l.ano;
+      document.getElementById("editSinopse").value = l.sinopse;
+
+      document.getElementById("editModal").style.display = "flex";
+    }
+
+    function fecharModal() {
+      document.getElementById("editModal").style.display = "none";
+    }
+
+    async function salvarEdicao() {
+      const index = parseInt(document.getElementById("editIndex").value);
+      const novoIsbn = document.getElementById("editIsbn").value.trim().replace(/[-\s]/g, "");
+      const isbnAntigo = livros[index].isbn;
+
+      if (novoIsbn !== isbnAntigo && (document.getElementById("editTitulo").value === "Título não encontrado" || !document.getElementById("editTitulo").value)) {
+        document.getElementById("statusMsg").innerText = "Buscando dados para o novo ISBN: " + novoIsbn + "...";
+        fecharModal();
+        const livroAtualizado = await buscarDadosISBN(novoIsbn);
+        livros[index] = livroAtualizado;
+        atualizarInterface();
+        document.getElementById("statusMsg").innerText = "✅ Livro atualizado com sucesso!";
+        return;
+      }
+
+      livros[index] = {
+        isbn: novoIsbn,
+        titulo: document.getElementById("editTitulo").value.trim() || "Título não encontrado",
+        autor: document.getElementById("editAutor").value.trim() || "Autor desconhecido",
+        editora: document.getElementById("editEditora").value.trim() || "Não informada",
+        ano: document.getElementById("editAno").value.trim(),
+        sinopse: document.getElementById("editSinopse").value.trim() || "Sem descrição disponível"
+      };
+
+      fecharModal();
+      atualizarInterface();
+      document.getElementById("statusMsg").innerText = "✅ Alterações salvas com sucesso!";
+    }
+
     function atualizarInterface() {
       document.getElementById("totalCount").innerText = livros.length;
       const container = document.getElementById("listaLivros");
       container.innerHTML = "";
 
-      livros.forEach((l) => {
+      livros.forEach((l, index) => {
         const item = document.createElement("div");
         item.className = "card";
         item.innerHTML = `
           <div class="card-title">${l.titulo}</div>
           <div class="card-meta"><b>Autor:</b> ${l.autor} | <b>Ano:</b> ${l.ano}</div>
           <div class="card-isbn">ISBN: ${l.isbn} | Editora: ${l.editora}</div>
+          <div class="card-actions">
+            <button class="action-btn btn-edit" onclick="abrirEdicao(${index})">✏️ Editar</button>
+            <button class="action-btn btn-delete" onclick="removerLivro(${index})">🗑️ Apagar</button>
+          </div>
         `;
         container.appendChild(item);
       });
